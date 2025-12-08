@@ -3,134 +3,38 @@ name: Build Windows EXE
 on:
   push:
     branches: [ "main" ]
-  pull_request:
-    branches: [ "main" ]
-  workflow_dispatch:
 
 jobs:
   build:
     runs-on: windows-latest
-    timeout-minutes: 120
 
     steps:
-    - name: Checkout repository
+    - name: Checkout code
       uses: actions/checkout@v4
-      with:
-        submodules: recursive
-        fetch-depth: 1
-
-    - name: Initialize and update submodules
-      run: |
-        echo Current directory: %CD%
-        echo Listing external directory:
-        dir external 2>nul || echo external directory does not exist
-        echo.
-        echo Initializing submodules...
-        git submodule update --init --recursive
-        echo.
-        echo Checking submodule status:
-        git submodule status
-        echo.
-        if not exist "external\linphone-sdk" (
-          echo ERROR: linphone-sdk submodule failed to initialize!
-          echo This might be due to GitLab access restrictions.
-          echo Please ensure the repository has access to GitLab submodules.
-          exit /b 1
-        )
-        echo Submodule initialized successfully at external\linphone-sdk
 
     - name: Install Qt
       uses: jurplel/install-qt-action@v4
       with:
-        version: '6.10.0'
-        arch: win64_msvc2022_64
-        modules: 'qtmultimedia qtnetworkauth qtshadertools'
+        version: '6.6.0'
+        arch: win64_msvc2019_64
 
-    - name: Set up MSVC compiler
+    - name: Set up MSVC environment
       uses: ilammy/msvc-dev-cmd@v1
 
-    - name: Install MSYS2 and dependencies
-      uses: msys2/setup-msys2@v2
-      with:
-        update: true
-        install: >-
-          base-devel
-          mingw-w64-x86_64-toolchain
-          python
-          python-pip
-
-    - name: Install Python packages
-      shell: msys2 {0}
+    - name: Download Linphone SDK
       run: |
-        python -m pip install pystache six
-
-    - name: Set up build environment
-      run: |
-        echo Setting up environment variables...
-        set PATH=C:\msys64\mingw64\bin;C:\msys64\usr\bin;%PATH%
-        echo PATH updated
-        where sh || echo sh not found
-        where make || echo make not found
-        where perl || echo perl not found
+        curl -L -o linphone-sdk.zip https://download.linphone.org/releases/windows/sdk/linphone-sdk-5.2-windows.zip
+        mkdir linphone-sdk
+        tar -xf linphone-sdk.zip -C linphone-sdk --strip-components=1
 
     - name: Configure CMake
-      working-directory: ${{ github.workspace }}
-      run: |
-        echo Current directory: %CD%
-        echo Verifying project structure...
-        if not exist "CMakeLists.txt" (
-          echo ERROR: CMakeLists.txt not found in current directory!
-          dir
-          exit /b 1
-        )
-        if not exist "external\linphone-sdk" (
-          echo ERROR: linphone-sdk submodule not found!
-          exit /b 1
-        )
-        echo.
-        echo Configuring CMake...
-        cmake -S . -B build ^
-          -G "Ninja" ^
-          -DCMAKE_BUILD_TYPE=RelWithDebInfo ^
-          -DCMAKE_BUILD_PARALLEL_LEVEL=4 ^
-          -DENABLE_APP_PACKAGING=ON ^
-          -DENABLE_WINDOWS_TOOLS_CHECK=ON ^
-          -DLINPHONESDK_PLATFORM=Desktop ^
-          -A x64
-        if errorlevel 1 (
-          echo CMake configuration failed!
-          exit /b 1
-        )
+      run: cmake -S . -B build -G "NMake Makefiles" -DCMAKE_BUILD_TYPE=Release -DLINPHONE_SDK_PATH="${{ github.workspace }}/linphone-sdk"
 
-    - name: Build SDK
-      working-directory: ${{ github.workspace }}
-      run: |
-        cmake --build build --parallel 4 --config RelWithDebInfo --target sdk
+    - name: Build
+      run: cmake --build build --config Release
 
-    - name: Build Application
-      working-directory: ${{ github.workspace }}
-      run: |
-        cmake --build build --parallel 4 --config RelWithDebInfo --target install
-
-    - name: Upload EXE Artifact
+    - name: Upload Result EXE
       uses: actions/upload-artifact@v4
       with:
-        name: octopus-windows-exe
-        path: |
-          build/OUTPUT/bin/octopus.exe
-          build/OUTPUT/bin/*.dll
-        retention-days: 7
-
-    - name: Create Package (Optional)
-      if: success()
-      run: |
-        cmake --build build --target package --config RelWithDebInfo
-      continue-on-error: true
-
-    - name: Upload Package Artifact
-      if: success()
-      uses: actions/upload-artifact@v4
-      with:
-        name: octopus-windows-installer
-        path: build/OUTPUT/packages/*.exe
-        retention-days: 7
+        name: app-exe
+        path: build/*.exe
