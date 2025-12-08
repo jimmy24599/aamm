@@ -18,21 +18,19 @@ jobs:
       - name: Install Qt
         uses: jurplel/install-qt-action@v3
         with:
-          version: 6.7.0       # CHANGE THIS if your project uses Qt 5
+          version: 6.7.0
           host: windows
           target: desktop
           arch: win64_msvc2019_64
 
-      - name: Setup MSVC compiler
-        uses: microsoft/setup-msbuild@v2
+      - name: Install CMake
+        uses: jwlawson/actions-setup-cmake@v2
 
-      - name: Configure CMake
-        run: |
-          cmake -S . -B build -G "NMake Makefiles" -DCMAKE_BUILD_TYPE=Release
+      - name: Configure with CMake
+        run: cmake -S . -B build -G "NMake Makefiles" -DCMAKE_BUILD_TYPE=Release
 
-      - name: Build
-        run: |
-          cmake --build build --config Release
+      - name: Build with CMake
+        run: cmake --build build --config Release
 
       - name: Upload EXE artifact
         uses: actions/upload-artifact@v4
