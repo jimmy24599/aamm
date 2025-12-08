@@ -1,4 +1,4 @@
-name: Build Windows EXE
+name: Build Windows
 
 on:
   push:
@@ -18,23 +18,17 @@ jobs:
         version: '6.6.0'
         arch: win64_msvc2019_64
 
-    - name: Set up MSVC environment
+    - name: Set up MSVC
       uses: ilammy/msvc-dev-cmd@v1
 
-    - name: Download Linphone SDK
-      run: |
-        curl -L -o linphone-sdk.zip https://download.linphone.org/releases/windows/sdk/linphone-sdk-5.2-windows.zip
-        mkdir linphone-sdk
-        tar -xf linphone-sdk.zip -C linphone-sdk --strip-components=1
-
     - name: Configure CMake
-      run: cmake -S . -B build -G "NMake Makefiles" -DCMAKE_BUILD_TYPE=Release -DLINPHONE_SDK_PATH="${{ github.workspace }}/linphone-sdk"
+      run: cmake -S . -B build -G "NMake Makefiles" -DCMAKE_BUILD_TYPE=Release
 
     - name: Build
       run: cmake --build build --config Release
 
-    - name: Upload Result EXE
+    - name: Upload exe
       uses: actions/upload-artifact@v4
       with:
-        name: app-exe
+        name: output-exe
         path: build/*.exe
