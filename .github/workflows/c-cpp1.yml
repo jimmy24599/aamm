@@ -5,32 +5,81 @@ on:
     branches: [ "main" ]
   pull_request:
     branches: [ "main" ]
+  workflow_dispatch:
 
 jobs:
   build:
     runs-on: windows-latest
+    timeout-minutes: 120
 
     steps:
     - name: Checkout repository
       uses: actions/checkout@v4
+      with:
+        submodules: recursive
+        fetch-depth: 1
 
     - name: Install Qt
       uses: jurplel/install-qt-action@v4
       with:
-        version: '6.6.0'
-        arch: win64_msvc2019_64
+        version: '6.10.0'
+        arch: win64_msvc2022_64
+        modules: 'qtmultimedia qtnetworkauth qtshadertools'
 
     - name: Set up MSVC compiler
       uses: ilammy/msvc-dev-cmd@v1
 
-    - name: Configure CMake (Release)
-      run: cmake -S . -B build -G "NMake Makefiles" -DCMAKE_BUILD_TYPE=Release
+    - name: Install MSYS2 and dependencies
+      uses: msys2/setup-msys2@v2
+      with:
+        update: true
+        install: >-
+          base-devel
+          mingw-w64-x86_64-toolchain
+          python
+          python-pip
 
-    - name: Build with NMake
-      run: cmake --build build --config Release --target all
+    - name: Install Python packages
+      shell: msys2 {0}
+      run: |
+        python -m pip install pystache six
+
+    - name: Configure CMake
+      run: |
+        cmake -S . -B build ^
+          -G "Ninja" ^
+          -DCMAKE_BUILD_TYPE=RelWithDebInfo ^
+          -DCMAKE_BUILD_PARALLEL_LEVEL=4 ^
+          -DENABLE_APP_PACKAGING=ON ^
+          -A x64
+
+    - name: Build SDK
+      run: |
+        cmake --build build --parallel 4 --config RelWithDebInfo --target sdk
+
+    - name: Build Application
+      run: |
+        cmake --build build --parallel 4 --config RelWithDebInfo --target install
 
     - name: Upload EXE Artifact
       uses: actions/upload-artifact@v4
       with:
-        name: app-exe
-        path: build/*.exe
+        name: octopus-windows-exe
+        path: |
+          build/OUTPUT/bin/octopus.exe
+          build/OUTPUT/bin/*.dll
+        retention-days: 7
+
+    - name: Create Package (Optional)
+      if: success()
+      run: |
+        cmake --build build --target package --config RelWithDebInfo
+      continue-on-error: true
+
+    - name: Upload Package Artifact
+      if: success()
+      uses: actions/upload-artifact@v4
+      with:
+        name: octopus-windows-installer
+        path: build/OUTPUT/packages/*.exe
+        retention-days: 7
